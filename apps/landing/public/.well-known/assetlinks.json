@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rexoluteapp",
+      "sha256_cert_fingerprints": [
+        "F2:A5:2C:C6:12:5C:FD:B4:CE:6F:FA:A3:ED:05:7C:DF:AD:E7:0C:1C:98:D2:7C:47:DD:CC:C4:FC:40:5F:6D:D8",
+        "0A:77:0F:60:B8:85:0C:29:1D:94:27:C7:96:14:74:9D:BF:95:16:17"
+      ]
+    }
+  }
+]
