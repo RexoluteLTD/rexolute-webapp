@@ -22,7 +22,7 @@ Use Node 22.12+ (22.x) and Yarn 1.22.22.
 cp apps/landing/.env.example apps/landing/.env.local
 cp apps/admin/.env.example apps/admin/.env.local
 cp apps/client/.env.example apps/client/.env.local
-# Configure each app; API_PROXY_TARGET is optional for local API access.
+# Set VITE_LOCAL_API_URL in admin and client to the full versioned API endpoint for local dev.
 yarn install
 yarn dev
 ```
@@ -76,7 +76,7 @@ Keep generated trees in version control for editor support; ESLint excludes them
 
 The Next.js Pages Router, middleware, rewrites, server props, and NextAuth API route have been removed.
 
-- Landing: `/`, `/about-us`, `/contact-us`, `/terms-condition`; `/home` redirects to `/`.
+- Landing includes `/`, `/about-us`, `/contact-us`, `/blog`, `/blog/<article UUID>`, and the legal pages. `/home` redirects to `/`.
 - Admin: protected `/`, `/users`, `/tasks`, `/therapists`, `/sessions`, `/settings`, and related nested routes. `/login`, `/verify-otp`, `/forgot-password`, `/create-password`, and `/create-pin` are public siblings of the protected layout.
 - Client: public `/login` and protected `/`. The client dashboard remains a placeholder for future product work.
 - Both dashboards render at their own origin's `/`. The former role-prefixed routes and auth aliases have been removed.
@@ -104,25 +104,27 @@ Vite loads environment files from the app directory (`apps/landing`, `apps/admin
 
 Only `.env.example` templates are versioned. Actual environment files are ignored by Git and excluded from Docker at every directory depth. App files always stay outside `public/`. Docker builds continue to receive public build-time values through build arguments; they do not copy your local environment files.
 
-`@rexolute/api` always uses the root-relative base `/v1/`. Both public/authentication and authenticated requests stay on the current app domain: for example, admin at `https://admin.example.co` calls `https://admin.example.co/v1/auth/signin`. Traefik routes that prefix to the backend container; it is excluded from the frontend router. No separate backend origin or browser CORS configuration is required for these same-origin requests. `VITE_API_BASE_URL` and old `NEXT_PUBLIC_*`, `NEXTAUTH_*`, and `APP_*` values are no longer used.
+`@rexolute/api` uses the root-relative base `/v1/` in both deployed environments. Public and authenticated requests stay on the app origin. For example, admin at `https://admin.example.co` calls `https://admin.example.co/v1/auth/signin`. Traefik routes that prefix to the backend service for the matching environment.
 
-For local Vite development/preview without Traefik, set `API_PROXY_TARGET=http://localhost:8080` in the app's `.env.local`. Vite forwards `/v1/` requests to that server while preserving the path, and also accepts `/api/v1/` with `/api` removed; the browser still uses its app origin. This variable is server-only, is not bundled into browser code, and is not required for deployed Docker images. Remove it if local Traefik already handles routing. All `VITE_*` values remain public build-time values, never secrets.
+For local Vite development, set `VITE_LOCAL_API_URL` in the app's `.env.local` to a full versioned endpoint such as `https://api-dev.rexolute.co/v1/`. The API must allow the local frontend origin through CORS for direct requests. Vite preview serves the deployed build and uses same-origin `/v1/`. For a same-origin proxy in local dev or preview, leave `VITE_LOCAL_API_URL` empty and set the server-only `API_PROXY_TARGET=http://localhost:8080`. All `VITE_*` values are public.
 
-The shared auth client uses the existing backend contract:
+Admin sign-in posts credentials to `/v1/auth/signin` and opens `/verify-otp?challenge_id=…`. The OTP page reads delivery status and resend timing from `GET /v1/auth/login-challenges/{id}`, verifies with `POST /v1/auth/login-challenges/{id}/verify` and `{ code }`, and requests another code with a bodyless `POST /v1/auth/login-challenges/{id}/resend` after the cooldown.
 
-1. `POST /v1/auth/signin` with `{ email, password }`.
-2. `POST /v1/auth/verify-otp?mode=token` with `{ provider, payload: { identity, code } }`.
-3. Read `data.access_token` and `data.refresh_token`; use access-token claims for frontend navigation.
-4. Refresh through `POST /v1/auth/refresh-token` with a bearer refresh token. Concurrent requests share one refresh operation.
-5. Add the access token to authenticated API calls. A 401 clears the local session and protected routes return to the relevant app login.
+Client sign-in posts credentials to `/v1/auth/signin`, then calls `POST /v1/auth/verify-otp?mode=token` with `{ provider, payload: { identity, code } }`.
+
+Both apps read `data.access_token` and `data.refresh_token` after verification. Authenticated requests use the access token and refresh through `POST /v1/auth/refresh-token` with a bearer refresh token. Concurrent requests share one refresh operation. A 401 clears the local session and protected routes return to the app login.
 
 Sessions use memory and tab-scoped `sessionStorage`, replacing the former NextAuth HTTP-only cookie. This is a deliberate architectural difference: browser scripts can access these tokens. A backend-managed HTTP-only cookie/BFF flow requires backend work and should replace browser token storage if that is the production security requirement. Never rely on decoded browser claims or route guards for authorization; every backend endpoint must validate the token and enforce role/permissions. Traefik must forward Authorization headers to the backend on the same app origin.
 
-Login return paths accept local root-relative URLs only and reject external or protocol-relative destinations. No browser API exists to overwrite session roles or permissions. Logout clears the current tab's tokens; backend revocation and cross-tab/session-wide logout are not implemented. Admin and client logins require matching backend roles. Client login assumes the same credential/OTP contract as admin; verify that contract against your backend before enabling it for users.
+Login return paths accept local root-relative URLs only and reject external or protocol-relative destinations. Admin logout calls `POST /v1/auth/signout` with the access token and clears the current tab's session even if the request fails. Client logout clears the current tab's session. Admin and client logins require matching backend roles.
 
 ## Feature status carried over from the original app
 
-This migration preserves existing screen implementations, not completion of unfinished product features. Most admin statistics/tables, session management actions, access management, password recovery, OTP resend, and PIN/password setup still contain placeholder behavior. Therapist approval now calls its parent handler; the existing verification context handoff still does not survive reload/deep-linking. Client dashboard functionality remains planned.
+This migration preserves existing screen implementations, not completion of unfinished product features. Most admin statistics/tables, session management actions, access management, password recovery, and PIN/password setup still contain placeholder behavior. Therapist approval now calls its parent handler; the existing verification context handoff still does not survive reload/deep-linking. Client dashboard functionality remains planned.
+
+The admin CMS reads and manages articles through `/v1/cms/posts/article` using the existing admin session. The backend grants draft access and article management through the `view`, `create`, `edit`, and `delete` permissions. The CMS manages separate category and tag catalogs for articles and community posts. Article settings save selected slugs and preserve previously saved values.
+
+For featured image uploads, set `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_ARTICLE_PRESET` in the admin app's local environment. For deployment, set `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_ARTICLE_PRESET` in the GitHub environment variables or pass the corresponding `VITE_*` Docker build arguments. Use an unsigned preset restricted to an article image folder, disable overwrites, and configure file format and size limits consistent with the admin form (JPEG, PNG, WebP, or AVIF up to 10 MB). The browser saves Cloudinary's returned HTTPS URL with the article. [Cloudinary unsigned upload documentation](https://cloudinary.com/documentation/upload_images#unsigned_upload)
 
 
 ## Landing accessibility, responsive layout, and SEO
@@ -131,11 +133,13 @@ Landing uses app-scoped CSS in `apps/landing/src/landing.css`; shared dashboard 
 
 The contact form prepares a `mailto:hello@example.co` draft in the visitor's email app. It does not send a request to the API, claim that a message was sent, or persist form values. Sending requires an email app and the visitor's confirmation; a direct email link remains available. This is not a backend enquiry service.
 
-`yarn build:landing` runs Vite, then `apps/landing/scripts/prerender.mjs` renders all six public pages and a 404 page using the existing TanStack route tree. The resulting HTML includes visible content before JavaScript, unique titles/descriptions, canonical URLs, Open Graph/Twitter metadata, and Organization/WebSite JSON-LD. React hydrates that content for navigation and the contact/menu interactions. The app marks the router as hydrating static content to preserve matching server/client Suspense boundaries; these routes currently have no loader data. If loaders are introduced, add TanStack's data dehydration/hydration flow rather than treating loader data as static. The temporary server bundle is removed and is never deployed; hosting remains static Nginx. `/home` redirects permanently to `/` in the landing Nginx configuration.
+`yarn build:landing` runs Vite, then `apps/landing/scripts/prerender.mjs` renders the public pages, a shared article shell, and a 404 page using the TanStack route tree. The resulting HTML includes visible content before JavaScript, unique titles/descriptions, canonical URLs, Open Graph/Twitter metadata, and Organization/WebSite JSON-LD. React hydrates that content for navigation and the contact, menu, and blog filter interactions. The app marks the router as hydrating static content to preserve matching server/client Suspense boundaries. The temporary server bundle is removed after prerendering. Static Nginx serves the generated pages and redirects `/home` to `/`.
 
-Set `VITE_LANDING_URL` to the actual site origin. `VITE_SITE_INDEXABLE=true` explicitly enables production indexing and adds the home, about and contact URLs to `sitemap.xml`; the default is `false`, which emits noindex metadata and a disallowing `robots.txt`. CI enables indexing only for the production environment. Privacy, cookie policy and terms pages contain tailored introductory copy and remain noindex until business/legal review confirms the organization details, operational data handling and service terms. They do not claim to be complete, jurisdiction-specific therapy agreements. Do not add invented testimonials, staff credentials, ratings, or clinical outcomes to visible copy or structured data.
+The blog fetches published articles in the browser and renders article JSON with the existing Tiptap renderer. The static build requires no API access. Nginx serves the shared shell for UUID article URLs, and the API determines whether the article is published or shows the article's not-found view. The shell emits `noindex` until a published article loads. The static sitemap includes the blog index and excludes API-backed article URLs.
 
-When adding a public page, update `publicPaths` and metadata in `apps/landing/src/lib/seo.ts` as well as the file route. Confirm prerendered HTML, metadata, sitemap membership, hydration, and Nginx status codes. Other static hosts must map clean URLs to the generated `.html` files and use `404.html` with HTTP 404 rather than an SPA fallback.
+Set `VITE_LANDING_URL` to the actual site origin. `VITE_SITE_INDEXABLE=true` explicitly enables production indexing and adds the home, about, contact, and blog index URLs to `sitemap.xml`; the default is `false`, which emits noindex metadata and a disallowing `robots.txt`. CI enables indexing only for the production environment. Privacy, cookie policy and terms pages contain tailored introductory copy and remain noindex until business/legal review confirms the organization details, operational data handling and service terms. They do not claim to be complete, jurisdiction-specific therapy agreements. Do not add invented testimonials, staff credentials, ratings, or clinical outcomes to visible copy or structured data.
+
+When adding a public page, update `publicPaths` and metadata in `apps/landing/src/lib/seo.ts` as well as the file route. Confirm prerendered HTML, metadata, sitemap membership, hydration, and Nginx status codes. Other static hosts must map clean URLs to the generated `.html` files, map UUID article paths to `blog-article.html`, and serve `404.html` with HTTP 404 for unknown paths.
 
 ## Static deployment
 
@@ -182,7 +186,7 @@ Deployments follow these steps:
 
 1. Compare the current commit against the **last successful deployment on the same branch**. The first release, unavailable/non-ancestor history, and manual `force_all` runs select every app. Using the last successful release includes changes from failed deployments.
 2. Select changed apps plus consumers of changed workspace packages, following transitive dependencies. App source/public changes select that app; API/auth select admin/client; shared UI and root tooling/deployment changes select all consumers. Documentation-only changes do not build images. Renames/deletions are included.
-3. Run reusable CI checks (lint, repository typecheck, application tests and deployment-script tests). Publish only selected apps as separate GHCR images, supplying the three public app-origin Vite build values and `VITE_SITE_INDEXABLE` (`true` only for production). Docker builds typecheck/build only their selected app. Docker layer caches are scoped by environment and app.
+3. Run reusable CI checks (lint, repository typecheck, application tests and deployment-script tests). Publish only selected apps as separate GHCR images. Reuse an image when its target, source tree, and public build arguments match. Set the repository-level `BASE_DOMAIN` to enable image builds for same-repository pull requests. Forced deployments build fresh images. Docker builds typecheck/build only their selected app. Docker layer caches are scoped by environment and app.
 4. Deploy the exact published image **digest**, rather than a mutable `latest` tag. A branch-level concurrency queue serializes releases without interrupting SSH deployments; a branch-head check rejects superseded commits before uploading. GitHub's latest pending run includes accumulated changes since the last successful release.
 5. Start only selected apps with independent Compose projects and Traefik router names (`rexolute-production-admin`, etc.). Nginx serves port 80. Compose waits for the image's HTTP health check. A failed update attempts to restore that app's previous healthy manifest/digest and fails the workflow; first-time failures have no previous release to restore. Other healthy apps in the same release remain updated and the next run retries changes since the last fully successful release.
 

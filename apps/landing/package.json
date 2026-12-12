@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@rexolute/api": "0.1.0",
     "@rexolute/assets": "0.1.0",
     "@rexolute/types": "0.1.0",
     "@rexolute/ui": "0.1.0",

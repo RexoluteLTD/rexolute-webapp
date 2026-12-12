@@ -1,4 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import AuthPage from "../pages/auth";
+import ForgotPasswordForm from "../components/forms/forgot";
+import AuthLayout from "../components/layout/auth";
 import { validateAuthSearch } from "../lib/auth-search";
-export const Route = createFileRoute("/forgot-password")({ component: AuthPage, validateSearch: validateAuthSearch });
+export const Route = createFileRoute("/forgot-password")({
+  component: () => <AuthLayout title="Forgot password"><ForgotPasswordForm /></AuthLayout>,
+  validateSearch: validateAuthSearch,
+});

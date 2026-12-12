@@ -1,20 +1,23 @@
 name: Frontend checks
 on:
-  pull_request:
-    branches: [main, dev]
   workflow_call:
     inputs:
       apps:
         type: string
-        required: true
+        default: ""
       build:
         type: boolean
         default: true
+    outputs:
+      apps:
+        value: ${{ jobs.checks.outputs.apps }}
 permissions:
   contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.affected.outputs.apps }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +36,7 @@ jobs:
         id: affected
         env:
           REQUESTED_APPS: ${{ inputs.apps }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "$REQUESTED_APPS" ]; then
             echo "apps=$REQUESTED_APPS" >> "$GITHUB_OUTPUT"
@@ -46,7 +49,7 @@ jobs:
       - run: yarn test
       # Deployment builds the selected apps inside Docker with environment-specific values.
       - name: Build affected apps
-        if: inputs.apps == '' || inputs.build == true
+        if: inputs.build
         env:
           APPS: ${{ steps.affected.outputs.apps }}
         run: node scripts/build-apps.mjs "$APPS"

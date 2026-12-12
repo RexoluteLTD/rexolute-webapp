@@ -8,6 +8,8 @@ import type {
 } from "react";
 
 export * from "./app";
+export * from "./article";
+export * from "./post-catalog";
 export * from "./user";
 
 export type QueryReturnValue<T = unknown, E = unknown, M = unknown> =
@@ -86,6 +88,13 @@ export type MenuProps = {
 };
 
 export type Role = "admin" | "anonymous" | "client" | "therapist" | "unknown";
+
+export interface LoginChallenge {
+  challenge_id: string;
+  delivery_status: string;
+  expires_at: string;
+  resend_after_seconds: number;
+}
 
 export type DetailsMode = "approve" | "default" | "reassign" | "rescheduled ";
 
